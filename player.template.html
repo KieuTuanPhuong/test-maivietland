@@ -31,11 +31,21 @@
     el("info").textContent = "#" + k + "  " + m.t + "s  " + m.a + "  " + m.u;
     el("violation").textContent = m.v.join(" | ");
   }
-  function setRunning(on) { running = on; el("play").textContent = on ? "Pause" : "Play"; }
-  function tick() {
-    if (running) { k = (k + 1) % M.length; show(); }
-    setTimeout(tick, 1000 / (+el("fps").value || 10));
+  function setRunning(on) { running = on; el("play").textContent = on ? "Pause" : "Play"; if (on) schedule(); }
+  // Advance only after the current frame has loaded: over a network, a fixed
+  // timer swaps src faster than images arrive and nothing is ever painted.
+  let timer = null;
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(tick, 1000 / (+el("fps").value || 10));
   }
+  function tick() {
+    if (!running) return;
+    k = (k + 1) % M.length;
+    show();
+    new Image().src = "frames/" + ((k + 1) % M.length) + ".jpeg";
+  }
+  el("frame").onload = el("frame").onerror = schedule;
   el("play").onclick = () => setRunning(!running);
   el("seek").oninput = (e) => { k = +e.target.value; show(); };
   el("next").onclick = () => {
@@ -45,6 +55,5 @@
     }
   };
   show();
-  tick();
 </script>
 </html>
