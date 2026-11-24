@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>App Sale storefront: Bombadil UI fuzz test report</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.55 system-ui, sans-serif; max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.7rem; margin-bottom: 0.2em; }
+  h2 { margin-top: 2em; border-bottom: 1px solid #8885; padding-bottom: 0.2em; }
+  h3 { margin-top: 1.6em; }
+  code { background: #8882; padding: 1px 5px; border-radius: 4px; font-size: 0.9em; word-break: break-word; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #8885; padding: 6px 10px; text-align: left; vertical-align: top; }
+  img { max-width: 100%; height: auto; border: 1px solid #8885; border-radius: 6px; }
+  figure { margin: 12px 0; }
+  figcaption { font-size: 0.85rem; opacity: 0.8; }
+  .mobile img { max-width: 300px; }
+  .sev { font-weight: 600; white-space: nowrap; }
+  .players a { display: inline-block; margin: 4px 12px 4px 0; padding: 8px 14px; border: 1px solid #8888; border-radius: 6px; text-decoration: none; }
+  .muted { opacity: 0.8; }
+</style>
+</head>
+<body>
+<h1>App Sale storefront: UI fuzz test report</h1>
+<p class="muted">Target: <code>https://appsale-production.up.railway.app/</code> · Run date: 2026-11-24 · Tool:
+<a href="https://github.com/antithesishq/bombadil">Bombadil</a> 0.8.0 (property-based UI testing), headless Chrome 158</p>
+
+<p>Bombadil explores the site on its own (clicking, scrolling, typing, going back and forward, reloading) and checks
+rules after every step: no uncaught exceptions, no console errors, no unhandled promise rejections, no HTTP error
+pages, no broken images, no leaked <code>undefined</code>/<code>NaN</code> text, no horizontal overflow, and a
+non-empty page title.</p>
+
+<h2>Replay the runs</h2>
+<p class="players">
+  <a href="desktop-player.html">Desktop run (1280×800)</a>
+  <a href="mobile-player.html">Mobile run (390×844)</a>
+  <a href="player.html">First run (clicks only)</a>
+</p>
+<p>Each player shows every screenshot in order. Use <b>Next violation</b> to jump to failing steps, or drag the slider
+to a frame number quoted below.</p>
+
+<h2>Runs</h2>
+<table>
+  <tr><th>Run</th><th>Viewport</th><th>Duration</th><th>Steps</th><th>URLs visited</th><th>Failing steps</th></tr>
+  <tr><td>First run, clicks and navigation only</td><td>1280×800</td><td>3 min</td><td>1,532</td><td>12</td><td>43</td></tr>
+  <tr><td>Desktop, all actions</td><td>1280×800</td><td>5 min</td><td>3,693</td><td>26</td><td>550</td></tr>
+  <tr><td>Mobile, all actions</td><td>390×844</td><td>4 min</td><td>5,706</td><td>18</td><td>135</td></tr>
+</table>
+
+<h2>Issues, most severe first</h2>
+
+<h3>1. Error page shown instead of content</h3>
+<p><span class="sev">Severity: high.</span> The "Đã có lỗi xảy ra" page replaced the content on
+<code>/su-kien/qa-p3-20261109-su-kien-b</code> and <code>/du-an/qa-import-20261110-03-hon-hop</code>.
+Console: <code>[EventsError]</code> and <code>[ProjectListError] Error: An error occurred in the Server Components render</code>.</p>
+<p>It is intermittent: a direct request to both URLs afterwards returned 200. The likely cause is the public API rate
+limit seen in the first run, but this is not confirmed.</p>
+<figure><img src="desktop-frames/773.jpeg" alt="Error page on an event detail URL" loading="lazy">
+<figcaption>Desktop run, frame 773. Also frame 3600.</figcaption></figure>
+
+<h3>2. Map crash on the project list</h3>
+<p><span class="sev">Severity: medium.</span> On <code>/du-an</code> (mobile):
+<code>Uncaught TypeError: Cannot read properties of undefined (reading '_leaflet_pos')</code>. Seen once, mobile frame 910.
+The usual cause is the Leaflet map being removed while a pan or zoom animation is still running.</p>
+
+<h3>3. React render errors</h3>
+<p><span class="sev">Severity: medium.</span> Each seen once or twice.</p>
+<table>
+  <tr><th>Error</th><th>Meaning</th><th>Where</th><th>Frame</th></tr>
+  <tr><td>Minified React error #185</td><td>Maximum update depth exceeded (re-render loop)</td><td><code>/du-an</code></td><td>Mobile 3452</td></tr>
+  <tr><td>Minified React error #310</td><td>Rendered more hooks than during the previous render</td><td><code>/du-an?loai-hinh=cao-tang</code></td><td>Desktop 3521</td></tr>
+  <tr><td>Minified React error #482</td><td>Async Client Component</td><td><code>/</code></td><td>Desktop 128</td></tr>
+</table>
+
+<h3>4. Broken images (404 at the CDN)</h3>
+<p><span class="sev">Severity: medium.</span> Both URLs return 404 when requested directly.</p>
+<ul>
+  <li><code>cdn-mvl.glinteco.com/media/uploads/tmp/5ab48686-f668-4032-8e58-886138b302a0/Banner CTVx3.png</code>:
+  banner on the home page, the privacy policy page and project detail pages. The path is under
+  <code>uploads/tmp</code>, so the file was probably cleaned up.</li>
+  <li><code>cdn-mvl.glinteco.com/media/original_images/Ninh_Binh.png</code>: province tile on the home page.</li>
+</ul>
+
+<h3>5. Legal documents: rate limit and PDF viewer errors</h3>
+<p><span class="sev">Severity: low to medium.</span></p>
+<ul>
+  <li>First run, 43 steps: <code>[legal] Không đọc được tài liệu pháp lý terms-of-service: PublicApiError: Request was
+  throttled. Expected available in 26 seconds.</code> (same for <code>privacy-policy</code>). The storefront requests
+  both legal documents on page navigation, so fast navigation trips the API rate limit. Caching the two documents
+  would remove these calls.</li>
+  <li>Desktop run, once each: <code>[legal] Không vẽ được PDF: Error: Worker was destroyed</code> and an unhandled
+  rejection <code>Worker was terminated</code> from pdf.js. The PDF render is not cancelled when the user leaves the page.</li>
+</ul>
+
+<h3>6. Mobile horizontal overflow (4 px)</h3>
+<p><span class="sev">Severity: low.</span> <code>/du-an/central-square-thai-nguyen-legacy-48</code> is 4 px wider than
+the 390 px viewport in all 54 steps on that page. Other project pages are fine.</p>
+
+<h3>7. Empty page title during navigation</h3>
+<p><span class="sev">Severity: low.</span> <code>document.title</code> is empty for short bursts (1 to 9 steps) while
+navigating to <code>/du-an</code> pages: 520 desktop steps, 16 mobile steps. The server HTML has the correct title, so
+this is a client-side flicker.</p>
+
+<h3>8. Test and junk data visible</h3>
+<ul>
+  <li>Footer address ends in about 150 <code>v</code> characters (visible in the screenshot above).</li>
+  <li>Central Square Thái Nguyên shows the price "Từ 18.25 tỷ - 33333.33 tỷ".</li>
+  <li>An event slug <code>/su-kien/testcaaaa…</code> is over 130 characters long.</li>
+  <li>Test projects appear in listings: "Dự án Test Import thấp tầng", "QA Import 20261110-03".</li>
+</ul>
+<figure class="mobile"><img src="mobile-frames/3453.jpeg" alt="Mobile project list with the 33333.33 tỷ price" loading="lazy">
+<figcaption>Mobile run, frame 3453.</figcaption></figure>
+
+<h2>What passed</h2>
+<ul>
+  <li>No HTTP error status on any page navigation.</li>
+  <li>No leaked <code>undefined</code>, <code>NaN</code>, <code>[object Object]</code> or <code>Invalid Date</code> text.</li>
+</ul>
+
+<h2>Limits of this test</h2>
+<ul>
+  <li><b>Logged-in pages were not tested.</b> <code>/so-sanh</code> redirects to the host-app login and no test account was used.</li>
+  <li><b>Forms and search are effectively untested.</b> The fuzzer typed only twice per run.</li>
+  <li>The fuzzer performs 12 to 24 actions per second. Errors 1 to 3 appeared at that speed, so how often real
+  users hit them is unknown.</li>
+  <li>The errors have not been traced to source code yet.</li>
+</ul>
+
+<h2>Reproduce</h2>
+<p>Specifications: <a href="spec.ts">spec.ts</a> (first run) and <a href="spec2.ts">spec2.ts</a> (desktop and mobile runs).</p>
+<pre><code>bombadil browser test --headless --width 1280 --height 800 --time-limit 5m \
+  --output-path desktop.bin https://appsale-production.up.railway.app/ spec2.ts</code></pre>
+</body>
+</html>

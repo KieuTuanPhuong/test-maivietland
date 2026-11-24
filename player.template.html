@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Bombadil run: appsale production</title>
+<style>
+  body { font: 14px system-ui; margin: 16px; background: #111; color: #eee; }
+  img { max-width: 100%; border: 1px solid #444; }
+  #violation { color: #f66; min-height: 2.6em; }
+  button, input { font: inherit; }
+  #seek { width: 60%; }
+  #fps { width: 4em; }
+</style>
+<div>
+  <button id="play">Pause</button>
+  <input id="seek" type="range" min="0" value="0" aria-label="Frame">
+  <label>fps <input id="fps" type="number" value="10" min="1" max="60"></label>
+  <button id="next">Next violation</button>
+</div>
+<p id="info"></p>
+<p id="violation" aria-live="polite"></p>
+<img id="frame" alt="Browser screenshot for current step">
+<script>
+  const M = __META__;
+  let k = 0, running = true;
+  const el = (id) => document.getElementById(id);
+  el("seek").max = M.length - 1;
+  function show() {
+    const m = M[k];
+    el("frame").src = "frames/" + k + ".jpeg";
+    el("seek").value = k;
+    el("info").textContent = "#" + k + "  " + m.t + "s  " + m.a + "  " + m.u;
+    el("violation").textContent = m.v.join(" | ");
+  }
+  function setRunning(on) { running = on; el("play").textContent = on ? "Pause" : "Play"; }
+  function tick() {
+    if (running) { k = (k + 1) % M.length; show(); }
+    setTimeout(tick, 1000 / (+el("fps").value || 10));
+  }
+  el("play").onclick = () => setRunning(!running);
+  el("seek").oninput = (e) => { k = +e.target.value; show(); };
+  el("next").onclick = () => {
+    for (let j = 1; j <= M.length; j++) {
+      const q = (k + j) % M.length;
+      if (M[q].v.length) { k = q; setRunning(false); show(); break; }
+    }
+  };
+  show();
+  tick();
+</script>
+</html>
